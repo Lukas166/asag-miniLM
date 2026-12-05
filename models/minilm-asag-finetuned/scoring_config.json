@@ -1,0 +1,7 @@
+{
+  "method": "isotonic",
+  "score_min": 0,
+  "score_max": 5,
+  "similarity": "cosine",
+  "model": "cosent_lr_3e-05_bs_32"
+}

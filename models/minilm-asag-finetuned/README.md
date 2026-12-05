@@ -56,16 +56,16 @@ model-index:
       type: val
     metrics:
     - type: pearson_cosine
-      value: 0.589776592332423
+      value: 0.5774114207651475
       name: Pearson Cosine
     - type: spearman_cosine
-      value: 0.5981121723821841
+      value: 0.5848587966325671
       name: Spearman Cosine
 ---
 
 # SentenceTransformer based on sentence-transformers/all-MiniLM-L6-v2
 
-This is a [sentence-transformers](https://www.SBERT.net) model finetuned from [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2). It maps sentences & paragraphs to a 384-dimensional dense vector space and can be used for semantic textual similarity, semantic search, paraphrase mining, classification, clustering, and more.
+This is a [sentence-transformers](https://www.SBERT.net) model finetuned from [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2). It maps sentences & paragraphs to a 384-dimensional dense vector space and can be used for semantic textual similarity, semantic search, paraphrase mining, text classification, clustering, and more.
 
 ## Model Details
 
@@ -75,7 +75,6 @@ This is a [sentence-transformers](https://www.SBERT.net) model finetuned from [s
 - **Maximum Sequence Length:** 256 tokens
 - **Output Dimensionality:** 384 dimensions
 - **Similarity Function:** Cosine Similarity
-- **Supported Modality:** Text
 <!-- - **Training Dataset:** Unknown -->
 <!-- - **Language:** Unknown -->
 <!-- - **License:** Unknown -->
@@ -90,9 +89,9 @@ This is a [sentence-transformers](https://www.SBERT.net) model finetuned from [s
 
 ```
 SentenceTransformer(
-  (0): Transformer({'transformer_task': 'feature-extraction', 'modality_config': {'text': {'method': 'forward', 'method_output_name': 'last_hidden_state'}}, 'module_output_name': 'token_embeddings', 'architecture': 'BertModel'})
-  (1): Pooling({'embedding_dimension': 384, 'pooling_mode': 'mean', 'include_prompt': True})
-  (2): Normalize({})
+  (0): Transformer({'max_seq_length': 256, 'do_lower_case': False, 'architecture': 'BertModel'})
+  (1): Pooling({'word_embedding_dimension': 384, 'pooling_mode_cls_token': False, 'pooling_mode_mean_tokens': True, 'pooling_mode_max_tokens': False, 'pooling_mode_mean_sqrt_len_tokens': False, 'pooling_mode_weightedmean_tokens': False, 'pooling_mode_lasttoken': False, 'include_prompt': True})
+  (2): Normalize()
 )
 ```
 
@@ -105,6 +104,7 @@ First install the Sentence Transformers library:
 ```bash
 pip install -U sentence-transformers
 ```
+
 Then you can load this model and run inference.
 ```python
 from sentence_transformers import SentenceTransformer
@@ -124,10 +124,11 @@ print(embeddings.shape)
 # Get the similarity scores for the embeddings
 similarities = model.similarity(embeddings, embeddings)
 print(similarities)
-# tensor([[1.0000, 0.5465, 0.2313],
-#         [0.5465, 1.0000, 0.2214],
-#         [0.2313, 0.2214, 1.0000]])
+# tensor([[1.0000, 0.4933, 0.1806],
+#         [0.4933, 1.0000, 0.1837],
+#         [0.1806, 0.1837, 1.0000]])
 ```
+
 <!--
 ### Direct Usage (Transformers)
 
@@ -159,12 +160,12 @@ You can finetune this model on your own dataset.
 #### Semantic Similarity
 
 * Dataset: `val`
-* Evaluated with [<code>EmbeddingSimilarityEvaluator</code>](https://sbert.net/docs/package_reference/sentence_transformer/evaluation.html#sentence_transformers.sentence_transformer.evaluation.EmbeddingSimilarityEvaluator)
+* Evaluated with [<code>EmbeddingSimilarityEvaluator</code>](https://sbert.net/docs/package_reference/sentence_transformer/evaluation.html#sentence_transformers.evaluation.EmbeddingSimilarityEvaluator)
 
 | Metric              | Value      |
 |:--------------------|:-----------|
-| pearson_cosine      | 0.5898     |
-| **spearman_cosine** | **0.5981** |
+| pearson_cosine      | 0.5774     |
+| **spearman_cosine** | **0.5849** |
 
 <!--
 ## Bias, Risks and Limitations
@@ -186,12 +187,11 @@ You can finetune this model on your own dataset.
 
 * Size: 1,624 training samples
 * Columns: <code>sentence_0</code>, <code>sentence_1</code>, and <code>label</code>
-* Approximate statistics based on the first 100 samples:
-  |          | sentence_0                                                                        | sentence_1                                                                        | label                                                          |
-  |:---------|:----------------------------------------------------------------------------------|:----------------------------------------------------------------------------------|:---------------------------------------------------------------|
-  | type     | string                                                                            | string                                                                            | float                                                          |
-  | modality | text                                                                              | text                                                                              |                                                                |
-  | details  | <ul><li>min: 3 tokens</li><li>mean: 25.54 tokens</li><li>max: 96 tokens</li></ul> | <ul><li>min: 3 tokens</li><li>mean: 20.32 tokens</li><li>max: 63 tokens</li></ul> | <ul><li>min: 0.0</li><li>mean: 0.84</li><li>max: 1.0</li></ul> |
+* Approximate statistics based on the first 1000 samples:
+  |         | sentence_0                                                                         | sentence_1                                                                        | label                                                          |
+  |:--------|:-----------------------------------------------------------------------------------|:----------------------------------------------------------------------------------|:---------------------------------------------------------------|
+  | type    | string                                                                             | string                                                                            | float                                                          |
+  | details | <ul><li>min: 3 tokens</li><li>mean: 24.91 tokens</li><li>max: 154 tokens</li></ul> | <ul><li>min: 3 tokens</li><li>mean: 20.56 tokens</li><li>max: 63 tokens</li></ul> | <ul><li>min: 0.0</li><li>mean: 0.83</li><li>max: 1.0</li></ul> |
 * Samples:
   | sentence_0                                                                                                                            | sentence_1                                                                                                                                                                | label                            |
   |:--------------------------------------------------------------------------------------------------------------------------------------|:--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|:---------------------------------|
@@ -210,161 +210,164 @@ You can finetune this model on your own dataset.
 #### Non-Default Hyperparameters
 
 - `per_device_train_batch_size`: 32
+- `per_device_eval_batch_size`: 32
 - `num_train_epochs`: 20
 - `fp16`: True
-- `per_device_eval_batch_size`: 32
 - `multi_dataset_batch_sampler`: round_robin
 
 #### All Hyperparameters
 <details><summary>Click to expand</summary>
 
+- `overwrite_output_dir`: False
+- `do_predict`: False
+- `eval_strategy`: no
+- `prediction_loss_only`: True
 - `per_device_train_batch_size`: 32
-- `num_train_epochs`: 20
-- `max_steps`: -1
+- `per_device_eval_batch_size`: 32
+- `per_gpu_train_batch_size`: None
+- `per_gpu_eval_batch_size`: None
+- `gradient_accumulation_steps`: 1
+- `eval_accumulation_steps`: None
+- `torch_empty_cache_steps`: None
 - `learning_rate`: 5e-05
-- `lr_scheduler_type`: linear
-- `lr_scheduler_kwargs`: None
-- `warmup_steps`: 0
-- `optim`: adamw_torch_fused
-- `optim_args`: None
 - `weight_decay`: 0.0
 - `adam_beta1`: 0.9
 - `adam_beta2`: 0.999
 - `adam_epsilon`: 1e-08
-- `optim_target_modules`: None
-- `gradient_accumulation_steps`: 1
-- `average_tokens_across_devices`: True
 - `max_grad_norm`: 1
-- `label_smoothing_factor`: 0.0
+- `num_train_epochs`: 20
+- `max_steps`: -1
+- `lr_scheduler_type`: linear
+- `lr_scheduler_kwargs`: {}
+- `warmup_ratio`: 0.0
+- `warmup_steps`: 0
+- `log_level`: passive
+- `log_level_replica`: warning
+- `log_on_each_node`: True
+- `logging_nan_inf_filter`: True
+- `save_safetensors`: True
+- `save_on_each_node`: False
+- `save_only_model`: False
+- `restore_callback_states_from_checkpoint`: False
+- `no_cuda`: False
+- `use_cpu`: False
+- `use_mps_device`: False
+- `seed`: 42
+- `data_seed`: None
+- `jit_mode_eval`: False
+- `use_ipex`: False
 - `bf16`: False
 - `fp16`: True
+- `fp16_opt_level`: O1
+- `half_precision_backend`: auto
 - `bf16_full_eval`: False
 - `fp16_full_eval`: False
 - `tf32`: None
-- `activation_checkpointing`: False
-- `activation_checkpointing_kwargs`: None
-- `gradient_checkpointing`: False
-- `gradient_checkpointing_kwargs`: None
-- `torch_compile`: False
-- `torch_compile_backend`: None
-- `torch_compile_mode`: None
-- `use_liger_kernel`: False
-- `liger_kernel_config`: None
-- `use_cache`: False
-- `neftune_noise_alpha`: None
-- `torch_empty_cache_steps`: None
-- `auto_find_batch_size`: False
-- `log_on_each_node`: True
-- `logging_nan_inf_filter`: True
-- `include_num_input_tokens_seen`: no
-- `log_level`: passive
-- `log_level_replica`: warning
-- `disable_tqdm`: False
-- `project`: huggingface
-- `trackio_space_id`: None
-- `trackio_bucket_id`: None
-- `trackio_static_space_id`: None
-- `per_device_eval_batch_size`: 32
-- `prediction_loss_only`: True
-- `eval_on_start`: False
-- `eval_do_concat_batches`: True
-- `eval_use_gather_object`: False
-- `eval_accumulation_steps`: None
-- `include_for_metrics`: []
-- `batch_eval_metrics`: False
-- `save_only_model`: False
-- `save_on_each_node`: False
-- `enable_jit_checkpoint`: False
-- `push_to_hub`: False
-- `hub_private_repo`: None
-- `hub_model_id`: None
-- `hub_strategy`: every_save
-- `hub_always_push`: False
-- `hub_revision`: None
-- `load_best_model_at_end`: False
-- `ignore_data_skip`: False
-- `restore_callback_states_from_checkpoint`: False
-- `full_determinism`: False
-- `seed`: 42
-- `data_seed`: None
-- `use_cpu`: False
-- `accelerator_config`: {'split_batches': False, 'dispatch_batches': None, 'even_batches': True, 'use_seedable_sampler': True, 'non_blocking': False, 'gradient_accumulation_kwargs': None}
-- `parallelism_config`: None
+- `local_rank`: 0
+- `ddp_backend`: None
+- `tpu_num_cores`: None
+- `tpu_metrics_debug`: False
+- `debug`: []
 - `dataloader_drop_last`: False
 - `dataloader_num_workers`: 0
-- `dataloader_pin_memory`: True
-- `dataloader_persistent_workers`: False
 - `dataloader_prefetch_factor`: None
-- `dataloader_multiprocessing_context`: None
-- `dataloader_in_order`: True
+- `past_index`: -1
+- `disable_tqdm`: False
 - `remove_unused_columns`: True
 - `label_names`: None
-- `train_sampling_strategy`: random
+- `load_best_model_at_end`: False
+- `ignore_data_skip`: False
+- `fsdp`: []
+- `fsdp_min_num_params`: 0
+- `fsdp_config`: {'min_num_params': 0, 'xla': False, 'xla_fsdp_v2': False, 'xla_fsdp_grad_ckpt': False}
+- `fsdp_transformer_layer_cls_to_wrap`: None
+- `accelerator_config`: {'split_batches': False, 'dispatch_batches': None, 'even_batches': True, 'use_seedable_sampler': True, 'non_blocking': False, 'gradient_accumulation_kwargs': None}
+- `deepspeed`: None
+- `label_smoothing_factor`: 0.0
+- `optim`: adamw_torch_fused
+- `optim_args`: None
+- `adafactor`: False
+- `group_by_length`: False
 - `length_column_name`: length
 - `ddp_find_unused_parameters`: None
 - `ddp_bucket_cap_mb`: None
 - `ddp_broadcast_buffers`: False
-- `ddp_static_graph`: None
-- `ddp_backend`: None
-- `ddp_timeout`: 1800
-- `fsdp`: None
-- `fsdp_config`: None
-- `deepspeed`: None
-- `debug`: []
+- `dataloader_pin_memory`: True
+- `dataloader_persistent_workers`: False
 - `skip_memory_metrics`: True
-- `do_predict`: False
+- `use_legacy_prediction_loop`: False
+- `push_to_hub`: False
 - `resume_from_checkpoint`: None
-- `local_rank`: -1
+- `hub_model_id`: None
+- `hub_strategy`: every_save
+- `hub_private_repo`: None
+- `hub_always_push`: False
+- `hub_revision`: None
+- `gradient_checkpointing`: False
+- `gradient_checkpointing_kwargs`: None
+- `include_inputs_for_metrics`: False
+- `include_for_metrics`: []
+- `eval_do_concat_batches`: True
+- `fp16_backend`: auto
+- `push_to_hub_model_id`: None
+- `push_to_hub_organization`: None
+- `mp_parameters`: 
+- `auto_find_batch_size`: False
+- `full_determinism`: False
+- `torchdynamo`: None
+- `ray_scope`: last
+- `ddp_timeout`: 1800
+- `torch_compile`: False
+- `torch_compile_backend`: None
+- `torch_compile_mode`: None
+- `include_tokens_per_second`: False
+- `include_num_input_tokens_seen`: False
+- `neftune_noise_alpha`: None
+- `optim_target_modules`: None
+- `batch_eval_metrics`: False
+- `eval_on_start`: False
+- `use_liger_kernel`: False
+- `liger_kernel_config`: None
+- `eval_use_gather_object`: False
+- `average_tokens_across_devices`: False
 - `prompts`: None
 - `batch_sampler`: batch_sampler
 - `multi_dataset_batch_sampler`: round_robin
 - `router_mapping`: {}
 - `learning_rate_mapping`: {}
-- `warmup_ratio`: None
 
 </details>
 
 ### Training Logs
 | Epoch  | Step | Training Loss | val_spearman_cosine |
 |:------:|:----:|:-------------:|:-------------------:|
-| 1.0    | 51   | -             | 0.4208              |
-| 2.0    | 102  | -             | 0.4918              |
-| 3.0    | 153  | -             | 0.5104              |
-| 4.0    | 204  | -             | 0.5350              |
-| 5.0    | 255  | -             | 0.5654              |
-| 6.0    | 306  | -             | 0.5652              |
-| 7.0    | 357  | -             | 0.5766              |
-| 8.0    | 408  | -             | 0.5737              |
-| 9.0    | 459  | -             | 0.5818              |
-| 9.8039 | 500  | 5.7510        | -                   |
-| 10.0   | 510  | -             | 0.5870              |
-| 11.0   | 561  | -             | 0.5914              |
-| 12.0   | 612  | -             | 0.5928              |
-| 13.0   | 663  | -             | 0.5931              |
-| 14.0   | 714  | -             | 0.5920              |
-| 15.0   | 765  | -             | 0.5936              |
-| 16.0   | 816  | -             | 0.5981              |
+| 1.0    | 51   | -             | 0.4157              |
+| 2.0    | 102  | -             | 0.4776              |
+| 3.0    | 153  | -             | 0.5138              |
+| 4.0    | 204  | -             | 0.5376              |
+| 5.0    | 255  | -             | 0.5734              |
+| 6.0    | 306  | -             | 0.5724              |
+| 7.0    | 357  | -             | 0.5724              |
+| 8.0    | 408  | -             | 0.5694              |
+| 9.0    | 459  | -             | 0.5723              |
+| 9.8039 | 500  | 5.4241        | -                   |
+| 10.0   | 510  | -             | 0.5826              |
+| 11.0   | 561  | -             | 0.5776              |
+| 12.0   | 612  | -             | 0.5827              |
+| 13.0   | 663  | -             | 0.5806              |
+| 14.0   | 714  | -             | 0.5801              |
+| 15.0   | 765  | -             | 0.5821              |
+| 16.0   | 816  | -             | 0.5849              |
 
-
-### Training Time
-- **Training**: 2.0 minutes
 
 ### Framework Versions
 - Python: 3.13.16
-- Sentence Transformers: 5.7.0
-- Transformers: 5.24.0
+- Sentence Transformers: 5.1.2
+- Transformers: 4.55.4
 - PyTorch: 2.14.1+cu130
-- Accelerate: 1.16.0
-- Datasets: 4.8.5
-- Tokenizers: 0.23.3
-
-## Additional Resources
-
-- [Training and Finetuning Embedding Models with Sentence Transformers](https://huggingface.co/blog/train-sentence-transformers): the end-to-end guide for training or finetuning Sentence Transformer models.
-- [Introduction to Matryoshka Embedding Models](https://huggingface.co/blog/matryoshka): variable-size embeddings that can be truncated with minimal quality loss.
-- [Binary and Scalar Embedding Quantization for Significantly Faster & Cheaper Retrieval](https://huggingface.co/blog/embedding-quantization): post-training compression of embedding vectors.
-- [Multimodal Embedding & Reranker Models with Sentence Transformers](https://huggingface.co/blog/multimodal-sentence-transformers): use text, image, audio, and video models through the same API.
-- [Training and Finetuning Multimodal Embedding & Reranker Models with Sentence Transformers](https://huggingface.co/blog/train-multimodal-sentence-transformers): train multimodal embedding models, with a Visual Document Retrieval walkthrough.
+- Accelerate: 1.10.1
+- Datasets: 3.6.0
+- Tokenizers: 0.21.4
 
 ## Citation
 
