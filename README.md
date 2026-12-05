@@ -4,6 +4,28 @@ Grades short student answers by comparing them to a reference answer using a fin
 
 The model embeds both answers into 384-dimensional vectors, computes cosine similarity, and maps the result to a score on the question's grading scale.
 
+## Run the app
+
+The Next.js frontend calls the FastAPI service directly. Start each service from its own folder in a separate terminal.
+
+Terminal 1, FastAPI:
+
+```powershell
+cd api
+pip install -r requirements.txt
+uvicorn main:app --reload
+```
+
+Terminal 2, Next.js:
+
+```powershell
+cd web
+pnpm install
+pnpm dev
+```
+
+Open `http://localhost:3000`. The frontend uses `NEXT_PUBLIC_ASAG_API_URL` (default `http://localhost:8000`); set `WEB_ORIGIN` if the frontend uses a different address.
+
 ## Layout
 
 ```
@@ -15,8 +37,9 @@ docs/       api.md, training.md
 ## Quick start
 
 ```bash
-pip install -r api/requirements.txt
-MODEL_DIR=models/minilm-asag-finetuned uvicorn api.main:app --reload
+cd api
+pip install -r requirements.txt
+uvicorn main:app --reload
 ```
 
 ```bash

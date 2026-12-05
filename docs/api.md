@@ -2,11 +2,11 @@
 
 ## Run
 
-```bash
-# from repo root
-pip install -r api/requirements.txt
-cp .env.example .env
-uvicorn api.main:app --reload
+```powershell
+# from the repository root
+cd api
+pip install -r requirements.txt
+uvicorn main:app --reload
 ```
 
 Interactive docs: `http://localhost:8000/docs`
@@ -41,6 +41,6 @@ curl -X POST http://localhost:8000/grade \
 
 | Variable | Default | Description |
 |---|---|---|
-| `MODEL_DIR` | `models/minilm-asag-finetuned` | Path to the model folder. |
+| `MODEL_DIR` | `../models/minilm-asag-finetuned` | Path to the model folder, relative to `api/` when using the default. |
 | `ROUND_STEP` | `0.5` | Round final score to nearest this value. `0` to disable. |
 | `MIN_SCORE_THRESHOLD` | `0.0` | Scores below this are set to 0. |

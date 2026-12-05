@@ -40,3 +40,4 @@ data/*
 Thumbs.db
 
 .env
+.pnpm-store/*

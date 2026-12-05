@@ -23,6 +23,7 @@ from pathlib import Path
 import numpy as np
 import torch
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 from transformers import BertModel, BertTokenizerFast
 
@@ -30,7 +31,10 @@ from transformers import BertModel, BertTokenizerFast
 # Config
 # ---------------------------------------------------------------------------
 
-MODEL_DIR           = os.getenv("MODEL_DIR", "models/minilm-asag-finetuned")
+MODEL_DIR           = os.getenv(
+    "MODEL_DIR",
+    str(Path(__file__).resolve().parent.parent / "models" / "minilm-asag-finetuned"),
+)
 ROUND_STEP          = float(os.getenv("ROUND_STEP", "0.5"))
 MIN_SCORE_THRESHOLD = float(os.getenv("MIN_SCORE_THRESHOLD", "0.0"))
 
@@ -115,10 +119,17 @@ def _score(reference: str, student: str, max_score: float) -> tuple[float, float
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _tokenizer, _model
-    _tokenizer = BertTokenizerFast.from_pretrained(MODEL_DIR, local_files_only=True)
-    _model     = BertModel.from_pretrained(MODEL_DIR, local_files_only=True)
+    model_path = Path(MODEL_DIR).expanduser()
+    if not model_path.is_absolute():
+        model_path = (Path.cwd() / model_path).resolve()
+    if not model_path.is_dir():
+        raise FileNotFoundError(
+            f"Model directory not found: {model_path}. Set MODEL_DIR to the model folder."
+        )
+    _tokenizer = BertTokenizerFast.from_pretrained(str(model_path), local_files_only=True)
+    _model     = BertModel.from_pretrained(str(model_path), local_files_only=True)
     _model.eval()
-    _load_calibration(MODEL_DIR)
+    _load_calibration(str(model_path))
     yield
     _tokenizer = _model = None
 
@@ -130,6 +141,14 @@ app = FastAPI(
     title="ASAG API",
     description="Grades short answers using a fine-tuned MiniLM model.",
     lifespan=lifespan,
+)
+
+# The browser frontend calls this service directly during local development.
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[os.getenv("WEB_ORIGIN", "http://localhost:3000")],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
 
 # ---------------------------------------------------------------------------
