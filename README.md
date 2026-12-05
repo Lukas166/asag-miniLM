@@ -30,8 +30,9 @@ Open `http://localhost:3000`. The frontend uses `NEXT_PUBLIC_ASAG_API_URL` (defa
 
 ```
 api/        FastAPI service
+notebooks/  training notebook and notes
 models/     trained model and calibration file (Git LFS)
-docs/       api.md, training.md
+data/       dataset documentation
 ```
 
 ## Quick start
@@ -59,5 +60,5 @@ curl -X POST http://localhost:8000/grade \
 
 ## Docs
 
-- [API reference](docs/api.md)
-- [Training (Google Colab)](docs/training.md)
+- [API reference](api/README.md)
+- [Training notebook guide](notebooks/README.md)

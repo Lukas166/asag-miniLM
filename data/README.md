@@ -39,7 +39,7 @@ Assignments were graded on a 0–5 scale. The two exams were originally graded o
 
 The [fine-tuning notebook](../notebooks/ASAG_MiniLM_Finetuning_v1.ipynb) downloads the **raw** `open_ended` and `close_ended` Parquet files directly from the linked Hugging Face repository (`data/raw-oe-00001.parquet` and `data/raw-ce-00001.parquet`). The source dataset does not need to be copied into this directory.
 
-For training, the notebook removes exact repeats with the same question, student answer, and average score; its recorded run reduces 2,442 source rows to **2,349 rows**. It then decodes HTML entities, strips tags, normalizes Unicode and whitespace, and creates a training label as `score_avg / 5`, in the range 0–1. Train, validation, and test sets are split **by question** so answers to the same question stay in one partition. See [training documentation](../docs/training.md) for the model workflow.
+For training, the notebook removes exact repeats with the same question, student answer, and average score; its recorded run reduces 2,442 source rows to **2,349 rows**. It then decodes HTML entities, strips tags, normalizes Unicode and whitespace, and creates a training label as `score_avg / 5`, in the range 0–1. Train, validation, and test sets are split **by question** so answers to the same question stay in one partition. See the [training notebook guide](../notebooks/README.md) for the model workflow.
 
 ## Attribution
 

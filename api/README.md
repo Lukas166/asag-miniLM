@@ -1,9 +1,10 @@
-# API
+# FastAPI service
 
 ## Run
 
+From the repository root, change into `api/` before installing dependencies and starting the server:
+
 ```powershell
-# from the repository root
 cd api
 pip install -r requirements.txt
 uvicorn main:app --reload
@@ -13,13 +14,13 @@ Interactive docs: `http://localhost:8000/docs`
 
 ## Endpoints
 
-### GET /health
+### `GET /health`
 
 ```json
 {"status": "ok"}
 ```
 
-### POST /grade
+### `POST /grade`
 
 | Field | Type | Notes |
 |---|---|---|
@@ -41,6 +42,7 @@ curl -X POST http://localhost:8000/grade \
 
 | Variable | Default | Description |
 |---|---|---|
-| `MODEL_DIR` | `../models/minilm-asag-finetuned` | Path to the model folder, relative to `api/` when using the default. |
+| `MODEL_DIR` | Project `models/minilm-asag-finetuned` folder | The default is resolved from the project, so the service can be started from `api/`. |
 | `ROUND_STEP` | `0.5` | Round final score to nearest this value. `0` to disable. |
 | `MIN_SCORE_THRESHOLD` | `0.0` | Scores below this are set to 0. |
+| `WEB_ORIGIN` | `http://localhost:3000` | Allowed browser origin for the Next.js frontend. |
