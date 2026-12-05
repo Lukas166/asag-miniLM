@@ -22,7 +22,8 @@ training/notebooks/checkpoints/
 training/notebooks/output/
 
 # Data
-data/
+data/*
+!data/README.md
 *.parquet
 *.csv
 
