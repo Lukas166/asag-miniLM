@@ -53,7 +53,7 @@ curl -X POST http://localhost:8000/grade \
 
 1. Both texts are cleaned (HTML stripped, entities decoded, Unicode normalized).
 2. The model encodes them into 384-dimensional vectors and computes cosine similarity.
-3. The model was fine-tuned so similarity approximates `score_avg / 5` (0-1 scale).
+3. The model was fine-tuned using `score_avg / 5` labels. The saved CoSENT model learns score ordering; calibration maps its similarity values onto the grading scale.
 4. Similarity is clipped to [0, 1]. If `calibration.json` is present, it is mapped through a calibration curve.
 5. The normalized score is multiplied by `max_score`, then rounded (default: nearest 0.5) and thresholded.
 6. The response includes both the raw `similarity` and the `final_score`.
@@ -62,3 +62,9 @@ curl -X POST http://localhost:8000/grade \
 
 - [API reference](api/README.md)
 - [Training notebook guide](notebooks/README.md)
+- [Colab V3 notebook: NLI regression, question-aware input, and real hard negatives](notebooks/ASAG_NLI_QuestionAware_v3.ipynb)
+
+The V3 notebook compares a single Cross-Encoder with a MiniLM ensemble using
+validation scores and measured inference latency. It exports a separate V3 bundle
+with a score-only inference helper; the running API above still uses the existing
+MiniLM model until the trained V3 bundle is integrated.

@@ -20,6 +20,7 @@ env/
 # Model checkpoints (intermediate; the final model is committed via LFS)
 training/notebooks/checkpoints/
 training/notebooks/output/
+asag-v3-output/
 
 # Data
 data/*
