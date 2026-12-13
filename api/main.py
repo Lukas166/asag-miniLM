@@ -1,28 +1,31 @@
 """
 FastAPI application for Automatic Short Answer Grading.
 
-Scoring pipeline:
-  1. Clean both texts the same way training data was cleaned.
-  2. Tokenize and run through BertModel; mean-pool + L2-normalize → 384-d vectors.
-  3. Cosine similarity (vectors are already unit-norm, so it's just a dot product).
-  4. Clip to [0, 1]; apply calibration curve if calibration.json is present.
-  5. Multiply by max_score, apply rounding and threshold rules.
-  6. Return both raw similarity and final_score.
+MiniLM V2 uses embeddings, cosine similarity, and its saved calibration curve.
+DeBERTa V4 uses the exported question-aware regression scorer. The comparison
+endpoint returns independent predictions on the same grading scale.
 """
 
 from __future__ import annotations
 
 import html
+import importlib.util
 import json
 import os
 import re
+import sys
 import unicodedata
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
+
+# Both checkpoints use PyTorch; avoid optional TensorFlow/Keras imports.
+os.environ["USE_TF"] = "0"
+os.environ["USE_FLAX"] = "0"
 
 import numpy as np
 import torch
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field, field_validator
 from transformers import BertModel, BertTokenizerFast
@@ -35,6 +38,11 @@ MODEL_DIR           = os.getenv(
     "MODEL_DIR",
     str(Path(__file__).resolve().parent.parent / "models" / "minilm-asag-finetuned"),
 )
+DEBERTA_BUNDLE_DIR  = os.getenv(
+    "DEBERTA_BUNDLE_DIR",
+    str(Path(__file__).resolve().parent.parent / "models" / "asag-v4-bundle"),
+)
+DEBERTA_DEVICE      = os.getenv("DEBERTA_DEVICE", "cpu")
 ROUND_STEP          = float(os.getenv("ROUND_STEP", "0.5"))
 MIN_SCORE_THRESHOLD = float(os.getenv("MIN_SCORE_THRESHOLD", "0.0"))
 
@@ -43,8 +51,8 @@ MIN_SCORE_THRESHOLD = float(os.getenv("MIN_SCORE_THRESHOLD", "0.0"))
 # ---------------------------------------------------------------------------
 
 def clean_text(text: str) -> str:
+    text = html.unescape(html.unescape(text))
     text = re.sub(r"<[^>]+>", " ", text)
-    text = html.unescape(text)
     text = unicodedata.normalize("NFKC", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text
@@ -57,6 +65,7 @@ _calibration: dict | None = None
 
 def _load_calibration(model_dir: str) -> None:
     global _calibration
+    _calibration = None
     cal_path = Path(model_dir) / "calibration.json"
     if cal_path.exists():
         with cal_path.open() as f:
@@ -73,6 +82,24 @@ def _apply_calibration(sim: float) -> float:
 
 _tokenizer: BertTokenizerFast | None = None
 _model: BertModel | None = None
+_deberta_scorer: Any = None
+
+
+def _load_deberta_scorer(bundle_dir: Path):
+    """Use the inference implementation packaged with the trained V4 model."""
+    inference_path = bundle_dir / "inference.py"
+    if not inference_path.is_file():
+        raise FileNotFoundError(f"V4 inference module not found: {inference_path}")
+    spec = importlib.util.spec_from_file_location("asag_v4_api_inference", inference_path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot import V4 inference module: {inference_path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    scorer = module.ASAGScorer(bundle_dir, device=DEBERTA_DEVICE)
+    if scorer.config.get("model_family") != "deberta":
+        raise ValueError("DEBERTA_BUNDLE_DIR must contain the trained DeBERTa V4 bundle.")
+    return scorer
 
 def _encode(texts: list[str]) -> np.ndarray:
     """Tokenize, mean-pool, L2-normalize. Returns (N, 384) float32 array."""
@@ -97,19 +124,21 @@ def _encode(texts: list[str]) -> np.ndarray:
 # Scoring
 # ---------------------------------------------------------------------------
 
-def _score(reference: str, student: str, max_score: float) -> tuple[float, float]:
-    embs   = _encode([clean_text(student), clean_text(reference)])
-    # Vectors are unit-norm, so dot product == cosine similarity.
-    similarity = float(np.clip(np.dot(embs[0], embs[1]), 0.0, 1.0))
-
-    score = _apply_calibration(similarity) * max_score
-
+def _finalize_score(score: float, max_score: float) -> float:
+    """Apply the same threshold, rounding, and bounds to both model outputs."""
     if MIN_SCORE_THRESHOLD > 0 and score < MIN_SCORE_THRESHOLD:
         score = 0.0
     if ROUND_STEP > 0:
         score = round(score / ROUND_STEP) * ROUND_STEP
 
-    score = float(np.clip(score, 0.0, max_score))
+    return float(np.clip(score, 0.0, max_score))
+
+
+def _score(reference: str, student: str, max_score: float) -> tuple[float, float]:
+    embs = _encode([clean_text(student), clean_text(reference)])
+    # Vectors are unit-norm, so dot product == cosine similarity.
+    similarity = float(np.clip(np.dot(embs[0], embs[1]), 0.0, 1.0))
+    score = _finalize_score(_apply_calibration(similarity) * max_score, max_score)
     return similarity, score
 
 # ---------------------------------------------------------------------------
@@ -118,7 +147,7 @@ def _score(reference: str, student: str, max_score: float) -> tuple[float, float
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _tokenizer, _model
+    global _tokenizer, _model, _deberta_scorer, _calibration
     model_path = Path(MODEL_DIR).expanduser()
     if not model_path.is_absolute():
         model_path = (Path.cwd() / model_path).resolve()
@@ -126,12 +155,20 @@ async def lifespan(app: FastAPI):
         raise FileNotFoundError(
             f"Model directory not found: {model_path}. Set MODEL_DIR to the model folder."
         )
-    _tokenizer = BertTokenizerFast.from_pretrained(str(model_path), local_files_only=True)
-    _model     = BertModel.from_pretrained(str(model_path), local_files_only=True)
-    _model.eval()
-    _load_calibration(str(model_path))
-    yield
-    _tokenizer = _model = None
+    bundle_path = Path(DEBERTA_BUNDLE_DIR).expanduser().resolve()
+    if not bundle_path.is_dir():
+        raise FileNotFoundError(
+            f"DeBERTa bundle not found: {bundle_path}. Set DEBERTA_BUNDLE_DIR."
+        )
+    try:
+        _tokenizer = BertTokenizerFast.from_pretrained(str(model_path), local_files_only=True)
+        _model = BertModel.from_pretrained(str(model_path), local_files_only=True)
+        _model.eval()
+        _load_calibration(str(model_path))
+        _deberta_scorer = _load_deberta_scorer(bundle_path)
+        yield
+    finally:
+        _tokenizer = _model = _deberta_scorer = _calibration = None
 
 # ---------------------------------------------------------------------------
 # App
@@ -139,7 +176,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="ASAG API",
-    description="Grades short answers using a fine-tuned MiniLM model.",
+    description="Compares short-answer grades from MiniLM V2 and DeBERTa V4.",
     lifespan=lifespan,
 )
 
@@ -158,18 +195,40 @@ app.add_middleware(
 class GradeRequest(BaseModel):
     reference_answer: str   = Field(..., min_length=1, max_length=2000)
     student_answer:   str   = Field(..., min_length=1, max_length=2000)
-    max_score:        float = Field(..., gt=0)
+    max_score:        float = Field(..., gt=0, allow_inf_nan=False)
 
     @field_validator("reference_answer", "student_answer")
     @classmethod
     def not_blank(cls, v: str) -> str:
-        if not v.strip():
-            raise ValueError("must not be blank")
+        if not clean_text(v):
+            raise ValueError("must not be blank after text cleaning")
         return v
+
+
+class CompareRequest(GradeRequest):
+    question: str = Field(..., min_length=1, max_length=2000)
+
+    @field_validator("question")
+    @classmethod
+    def question_not_blank(cls, v: str) -> str:
+        if not clean_text(v):
+            raise ValueError("must not be blank after text cleaning")
+        return v
+
 
 class GradeResponse(BaseModel):
     similarity:  float
     final_score: float
+
+
+class DebertaResponse(BaseModel):
+    final_score: float
+
+
+class CompareResponse(BaseModel):
+    max_score: float
+    minilm: GradeResponse
+    deberta: DebertaResponse
 
 # ---------------------------------------------------------------------------
 # Endpoints
@@ -183,3 +242,27 @@ def health() -> dict[str, str]:
 def grade(req: GradeRequest) -> GradeResponse:
     similarity, final_score = _score(req.reference_answer, req.student_answer, req.max_score)
     return GradeResponse(similarity=similarity, final_score=final_score)
+
+
+@app.post("/compare", response_model=CompareResponse)
+def compare(req: CompareRequest) -> CompareResponse:
+    if _deberta_scorer is None:
+        raise HTTPException(status_code=503, detail="DeBERTa model is not loaded.")
+
+    similarity, minilm_score = _score(
+        req.reference_answer, req.student_answer, req.max_score
+    )
+    # Preserve the exported V4 regression; apply shared rounding once afterwards.
+    deberta_result = _deberta_scorer.grade(
+        question=req.question,
+        reference_answer=req.reference_answer,
+        student_answer=req.student_answer,
+        max_score=req.max_score,
+        round_step=0.0,
+    )
+    deberta_score = _finalize_score(deberta_result["final_score"], req.max_score)
+    return CompareResponse(
+        max_score=req.max_score,
+        minilm=GradeResponse(similarity=similarity, final_score=minilm_score),
+        deberta=DebertaResponse(final_score=deberta_score),
+    )

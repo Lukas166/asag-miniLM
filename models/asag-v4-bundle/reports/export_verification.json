@@ -1,0 +1,6 @@
+{
+  "passed": true,
+  "checked_rows": 8,
+  "absolute_tolerance": 0.0001,
+  "relative_tolerance": 0.0001
+}

@@ -1,0 +1,15 @@
+{
+  "schema_version": 4,
+  "architecture": "cross_encoder_regression",
+  "model_directory": "model",
+  "model_family": "deberta",
+  "selected_name": "deberta_lr_2e-05",
+  "source": "cross-encoder/nli-deberta-v3-small",
+  "source_revision": "fa2804872c3b4bd748f38c0185cc85775361e735",
+  "output": "final_score",
+  "training_score_max": 5,
+  "question_aware": true,
+  "max_length": 384,
+  "cleaning": "double HTML unescape, strip tags, NFKC, collapse whitespace",
+  "default_round_step": 0.0
+}

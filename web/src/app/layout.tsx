@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ASAG | Answer similarity",
-  description: "Compare a student answer with a reference using semantic similarity.",
+  title: "ASAG | Model comparison",
+  description: "Compare short-answer grading predictions from MiniLM and DeBERTa.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

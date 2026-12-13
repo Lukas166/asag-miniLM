@@ -1,0 +1,53 @@
+{
+  "notebook_version": 4,
+  "architecture": "cross_encoder_regression",
+  "dataset": "nkazi/MohlerASAG",
+  "dataset_revision": "dac06732b42d01a5169f543f6d272f1476cced3e",
+  "model_sources": {
+    "minilm": "sentence-transformers/all-MiniLM-L6-v2",
+    "deberta": "cross-encoder/nli-deberta-v3-small"
+  },
+  "model_revisions": {
+    "minilm": "1110a243fdf4706b3f48f1d95db1a4f5529b4d41",
+    "deberta": "fa2804872c3b4bd748f38c0185cc85775361e735"
+  },
+  "seed": 42,
+  "train_ratio": 0.7,
+  "validation_ratio": 0.15,
+  "test_ratio": 0.15000000000000005,
+  "split_fingerprint": "35c4448efd5a7423918141f77fcd9b968b8e99922fdb06dc54a3e74170cf1408",
+  "learning_rates": [
+    1e-05,
+    2e-05
+  ],
+  "max_epochs": 8,
+  "early_stopping_patience": 2,
+  "train_batch_size": 4,
+  "eval_batch_size": 8,
+  "gradient_accumulation": 8,
+  "max_length": 384,
+  "warmup_ratio": 0.1,
+  "weight_decay": 0.01,
+  "max_grad_norm": 1.0,
+  "loss": "MSE on score_avg / 5; all backbone and regression-head parameters trainable",
+  "fp16": true,
+  "gradient_checkpointing": true,
+  "optimizer": "adamw_torch",
+  "save_only_model": true,
+  "selection": {
+    "selected_name": "deberta_lr_2e-05",
+    "max_p95_seconds": 2.0,
+    "rmse_tie_tolerance": 0.005,
+    "latency_device": "cpu",
+    "cpu_threads": 2,
+    "latency_samples": 12,
+    "uses_test": false
+  },
+  "versions": {
+    "torch": "2.14.1+cu130",
+    "transformers": "4.55.4",
+    "numpy": "2.4.6",
+    "pandas": "2.2.3"
+  },
+  "evaluation_status": "historical question-wise test; validation reused for development"
+}

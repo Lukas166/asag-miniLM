@@ -1,0 +1,20 @@
+{
+  "selected": {
+    "name": "deberta_lr_2e-05",
+    "family": "deberta",
+    "source": "cross-encoder/nli-deberta-v3-small",
+    "learning_rate": 2e-05,
+    "RMSE": 0.7479225868024352,
+    "MAE": 0.4577264073774519,
+    "Pearson": 0.6493865065454391,
+    "Spearman": 0.5691753323052882,
+    "Bias": 0.059517066571485755,
+    "p50_seconds": 0.17628950899995743,
+    "p95_seconds": 0.24317983949995323
+  },
+  "max_p95_seconds": 2.0,
+  "tie_rmse_tolerance": 0.005,
+  "latency_device": "cpu",
+  "cpu_threads": 2,
+  "selection_uses_test": false
+}

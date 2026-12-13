@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import {
   Alert,
-  Box,
   Button,
   CircularProgress,
   FormControl,
@@ -31,27 +30,34 @@ const theme = createTheme({
 });
 
 const example = {
+  question: "What is photosynthesis?",
   reference:
     "Photosynthesis is the process by which green plants use sunlight to convert water and carbon dioxide into glucose and oxygen.",
   student:
     "Plants use energy from the sun to turn water and carbon dioxide into sugar, releasing oxygen as a by-product.",
 };
 
-type GradeResult = { similarity: number; final_score: number };
+type ComparisonResult = {
+  max_score: number;
+  minilm: { similarity: number; final_score: number };
+  deberta: { final_score: number };
+};
 const apiUrl = process.env.NEXT_PUBLIC_ASAG_API_URL ?? "http://localhost:8000";
+const scoreFormatter = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
 
 export default function Home() {
+  const [question, setQuestion] = useState("");
   const [reference, setReference] = useState("");
   const [student, setStudent] = useState("");
   const [maxScore, setMaxScore] = useState(5);
-  const [result, setResult] = useState<GradeResult | null>(null);
+  const [result, setResult] = useState<ComparisonResult | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [apiAvailable, setApiAvailable] = useState<boolean | null>(null);
 
   useEffect(() => {
     let active = true;
-    fetch(`${apiUrl}/health`)
+    fetch(`${apiUrl}/health`, { signal: AbortSignal.timeout(5000) })
       .then((response) => response.ok)
       .then((available) => { if (active) setApiAvailable(available); })
       .catch(() => { if (active) setApiAvailable(false); });
@@ -63,24 +69,47 @@ export default function Home() {
     setResult(null);
     setLoading(true);
     try {
-      const response = await fetch(`${apiUrl}/grade`, {
+      const response = await fetch(`${apiUrl}/compare`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(60000),
         body: JSON.stringify({
+          question: question.trim(),
           reference_answer: reference.trim(),
           student_answer: student.trim(),
           max_score: maxScore,
         }),
       });
-      const data = await response.json();
+      const data = await response.json().catch(() => null);
       if (!response.ok) {
-        throw new Error(data.detail?.[0]?.msg ?? data.detail ?? "The answer could not be graded.");
+        const detail: unknown = data?.detail;
+        const message = typeof detail === "string"
+          ? detail
+          : Array.isArray(detail)
+            ? detail.map((issue) => (
+              typeof issue === "object" && issue !== null && "msg" in issue
+                ? String(issue.msg)
+                : "Invalid input."
+            )).join(" ")
+            : "The answer could not be graded.";
+        throw new Error(message);
       }
-      setResult(data as GradeResult);
+      if (
+        typeof data?.minilm?.final_score !== "number"
+        || typeof data?.minilm?.similarity !== "number"
+        || typeof data?.deberta?.final_score !== "number"
+        || typeof data?.max_score !== "number"
+      ) {
+        throw new Error("The API returned an incomplete comparison. Restart the updated backend.");
+      }
+      setResult(data as ComparisonResult);
+      setApiAvailable(true);
     } catch (caught) {
       setError(
-        caught instanceof TypeError
-          ? "Could not reach the grading API. Make sure it is running on http://localhost:8000."
+        caught instanceof DOMException && caught.name === "TimeoutError"
+          ? "The grading service took too long to respond. Check the backend and try again."
+          : caught instanceof TypeError
+          ? `Could not reach the grading API. Make sure it is running on ${apiUrl}.`
           : caught instanceof Error
             ? caught.message
             : "Something went wrong while grading this answer.",
@@ -90,7 +119,7 @@ export default function Home() {
     }
   }
 
-  const similarityPercent = result ? Math.round(result.similarity * 100) : 0;
+  const similarityPercent = result ? Math.round(result.minilm.similarity * 100) : 0;
 
   return (
     <ThemeProvider theme={theme}>
@@ -106,31 +135,44 @@ export default function Home() {
         <section className="intro" id="top">
           <div>
             <p className="eyebrow"><span className={`status-dot ${apiAvailable === false ? "offline" : ""}`} /> {apiAvailable === null ? "Checking API connection" : apiAvailable ? "API ready" : "API unavailable"}</p>
-            <h1>See what an answer<br className="desktop-break" /> really understands.</h1>
-            <p className="intro-copy">Compare a student response with your reference and get a similarity readout with a score on your scale.</p>
+            <h1>Two perspectives.<br className="desktop-break" /> One student answer.</h1>
+            <p className="intro-copy">Enter a question, reference answer, and student response to compare two model predictions on the same grading scale.</p>
           </div>
           <div className="model-note">
-            <span className="model-note-label">Assessment model</span>
-            <strong>MiniLM · semantic matching</strong>
-            <span>Meaning over exact wording</span>
+            <span className="model-note-label">Assessment models</span>
+            <strong>MiniLM v2 · DeBERTa v4</strong>
+            <span>Two independent predictions</span>
           </div>
         </section>
 
-        <section className="workspace" aria-label="Answer similarity checker">
+        <section className="workspace" aria-label="Short answer grading comparison">
           <div className="editor-column">
             <div className="section-heading">
-              <div><h2>Compare answers</h2><p>Enter the expected answer and a student response.</p></div>
-              <Button className="example-button" onClick={() => { setReference(example.reference); setStudent(example.student); setResult(null); setError(""); }}>
+              <div><h2>Compare answers</h2><p>Use English text, matching the models&apos; training data.</p></div>
+              <Button className="example-button" disabled={loading} onClick={() => { setQuestion(example.question); setReference(example.reference); setStudent(example.student); setResult(null); setError(""); }}>
                 Load example
               </Button>
             </div>
 
             <TextField
+              className="answer-field question-field"
+              label="Question"
+              placeholder="What question is the student answering?"
+              multiline minRows={2} maxRows={4} fullWidth
+              disabled={loading}
+              value={question}
+              onChange={(event) => { setQuestion(event.target.value); setResult(null); setError(""); }}
+              slotProps={{ htmlInput: { maxLength: 2000, "aria-label": "Question" } }}
+              helperText={`${question.length} / 2000 characters`}
+            />
+            <TextField
               className="answer-field"
               label="Reference answer"
               placeholder="Write the answer you would consider correct…"
               multiline minRows={5} maxRows={8} fullWidth
-              value={reference} onChange={(event) => setReference(event.target.value)}
+              disabled={loading}
+              value={reference}
+              onChange={(event) => { setReference(event.target.value); setResult(null); setError(""); }}
               slotProps={{ htmlInput: { maxLength: 2000, "aria-label": "Reference answer" } }}
               helperText={`${reference.length} / 2000 characters`}
             />
@@ -139,15 +181,17 @@ export default function Home() {
               label="Student answer"
               placeholder="Paste or write the response to assess…"
               multiline minRows={5} maxRows={8} fullWidth
-              value={student} onChange={(event) => setStudent(event.target.value)}
+              disabled={loading}
+              value={student}
+              onChange={(event) => { setStudent(event.target.value); setResult(null); setError(""); }}
               slotProps={{ htmlInput: { maxLength: 2000, "aria-label": "Student answer" } }}
               helperText={`${student.length} / 2000 characters`}
             />
 
             <div className="run-row">
-              <FormControl className="score-select" size="small">
+              <FormControl className="score-select" size="small" disabled={loading}>
                 <InputLabel id="max-score-label">Maximum score</InputLabel>
-                <Select labelId="max-score-label" value={maxScore} label="Maximum score" onChange={(event) => setMaxScore(Number(event.target.value))}>
+                <Select labelId="max-score-label" value={maxScore} label="Maximum score" onChange={(event) => { setMaxScore(Number(event.target.value)); setResult(null); setError(""); }}>
                   {[1, 2, 5, 10, 20].map((score) => <MenuItem key={score} value={score}>{score} points</MenuItem>)}
                 </Select>
               </FormControl>
@@ -155,7 +199,7 @@ export default function Home() {
                 className="grade-button"
                 variant="contained"
                 disableElevation
-                disabled={loading || !reference.trim() || !student.trim()}
+                disabled={loading || !question.trim() || !reference.trim() || !student.trim()}
                 onClick={gradeAnswer}
               >
                 {loading ? <><CircularProgress size={17} color="inherit" /> <span>Comparing…</span></> : "Compare answers"}
@@ -166,31 +210,56 @@ export default function Home() {
           <aside className="result-column" aria-live="polite">
             <div className="result-heading">
               <span className="result-icon" aria-hidden="true"><span /></span>
-              <div><h2>Assessment</h2><p>{result ? "Comparison complete" : "Your result will appear here"}</p></div>
+              <div><h2>Model comparison</h2><p>{loading ? "Assessing with both models" : result ? "Two independent results" : "Both results will appear here"}</p></div>
             </div>
 
             {error ? (
               <Alert severity="error" className="error-alert">{error}</Alert>
+            ) : loading ? (
+              <div className="loading-result" role="status">
+                <CircularProgress size={26} />
+                <p>Assessing the same response with MiniLM and DeBERTa…</p>
+              </div>
             ) : result ? (
               <>
-                <div className="score-display">
-                  <span className="result-label">Similarity</span>
-                  <div className="score-number">{similarityPercent}<span>%</span></div>
-                  <div className="meter-track" role="progressbar" aria-label="Answer similarity" aria-valuenow={similarityPercent} aria-valuemin={0} aria-valuemax={100}>
-                    <div className="meter-fill" style={{ width: `${similarityPercent}%` }} />
-                  </div>
-                  <div className="meter-labels"><span>Low overlap</span><span>Strong overlap</span></div>
+                <div className="model-results">
+                  <section className="model-result" aria-labelledby="minilm-result-title">
+                    <div className="model-result-heading">
+                      <h3 id="minilm-result-title">MiniLM v2</h3>
+                      <span>Semantic matching</span>
+                    </div>
+                    <span className="result-label">Predicted score</span>
+                    <div className="model-score">
+                      <strong>{scoreFormatter.format(result.minilm.final_score)}</strong>
+                      <span>/ {result.max_score}</span>
+                    </div>
+                    <dl className="similarity-summary">
+                      <dt>Raw similarity</dt><dd>{similarityPercent}%</dd>
+                    </dl>
+                    <div className="meter-track" role="progressbar" aria-label="MiniLM raw cosine similarity" aria-valuenow={similarityPercent} aria-valuemin={0} aria-valuemax={100}>
+                      <div className="meter-fill" style={{ width: `${similarityPercent}%` }} />
+                    </div>
+                    <p className="model-result-note">Similarity is a separate signal, not the percentage of marks earned.</p>
+                  </section>
+                  <section className="model-result deberta-result" aria-labelledby="deberta-result-title">
+                    <div className="model-result-heading">
+                      <h3 id="deberta-result-title">DeBERTa v4</h3>
+                      <span>Question-aware</span>
+                    </div>
+                    <span className="result-label">Predicted score</span>
+                    <div className="model-score">
+                      <strong>{scoreFormatter.format(result.deberta.final_score)}</strong>
+                      <span>/ {result.max_score}</span>
+                    </div>
+                    <p className="model-result-note">Assesses the question, reference answer, and student response together.</p>
+                  </section>
                 </div>
-                <div className="awarded-score">
-                  <span>Score awarded</span>
-                  <strong>{result.final_score}<small> / {maxScore}</small></strong>
-                </div>
-                <p className="result-footnote">Similarity reflects shared meaning, not exact word choice. Use the score as a guide for review.</p>
+                <p className="result-footnote">The scores are independent estimates. Review them alongside the answer and grading criteria.</p>
               </>
             ) : (
               <div className="empty-result">
                 <div className="empty-rule"><span /><span /><span /></div>
-                <p>Once both answers are ready, run a comparison to see how closely their meaning aligns.</p>
+                <p>Enter the question and both answers, then compare the scores from MiniLM v2 and DeBERTa v4.</p>
               </div>
             )}
 

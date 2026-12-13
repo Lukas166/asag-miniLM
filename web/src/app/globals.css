@@ -50,6 +50,7 @@ button, input, textarea { font: inherit; }
 .answer-field .MuiOutlinedInput-root { align-items: flex-start; background: #fcfdff; font-size: 13px; line-height: 1.65; }
 .answer-field .MuiInputLabel-root { font-size: 13px; }
 .answer-field .MuiFormHelperText-root { margin: 5px 2px 0; text-align: right; color: #8591a2; font-size: 10px; }
+.question-field { margin-bottom: 18px !important; }
 .student-field { margin-top: 18px !important; }
 .run-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; margin-top: 20px; }
 .score-select { min-width: 142px; }
@@ -62,14 +63,23 @@ button, input, textarea { font: inherit; }
 .result-icon { width: 30px; height: 30px; border: 1px solid #d6e0f3; border-radius: 8px; display: grid; place-items: center; }
 .result-icon::before, .result-icon::after, .result-icon span { content: ""; height: 2px; background: #5874bd; position: absolute; border-radius: 2px; }
 .result-icon { position: relative; }.result-icon::before { width: 13px; transform: translateY(-4px); }.result-icon span { width: 10px; transform: translateY(0); }.result-icon::after { width: 7px; transform: translateY(4px); }
-.score-display { margin-top: 45px; }
-.score-number { margin: 3px 0 18px; font-size: 65px; line-height: 1; font-weight: 600; letter-spacing: -4px; color: #1b2b47; }
-.score-number span { margin-left: 3px; color: #7383a2; font-size: 30px; font-weight: 500; letter-spacing: -1px; }
+.model-results { display: grid; gap: 14px; margin: 24px 0 0; }
+.model-result { padding: 18px; background: var(--paper); border: 1px solid var(--line); border-radius: 10px; }
+.deberta-result { border-color: #cddbf8; }
+.model-result-heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 5px 10px; margin-bottom: 17px; }
+.model-result-heading h3 { margin: 0; color: var(--ink); font-size: 14px; font-weight: 650; }
+.model-result-heading > span { color: var(--muted); font-size: 10px; }
+.model-score { display: flex; align-items: baseline; gap: 7px; margin-top: 3px; }
+.model-score strong { font-size: 42px; font-weight: 600; letter-spacing: -1.8px; line-height: 1.2; }
+.model-score > span { color: #7383a2; font-size: 17px; }
+.similarity-summary { display: flex; justify-content: space-between; gap: 10px; margin: 16px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 11px; }
+.similarity-summary dt { color: var(--muted); }
+.similarity-summary dd { margin: 0; font-weight: 600; }
+.model-result-note { margin: 12px 0 0; color: var(--muted); font-size: 10px; line-height: 1.65; }
+.loading-result { display: flex; flex-direction: column; align-items: flex-start; gap: 14px; margin: auto 0; padding: 30px 0; }
+.loading-result p { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.75; }
 .meter-track { height: 7px; overflow: hidden; border-radius: 6px; background: #e4eaf3; }
 .meter-fill { height: 100%; border-radius: inherit; background: var(--blue); transition: width 300ms ease; }
-.meter-labels { display: flex; justify-content: space-between; margin-top: 8px; color: #8a95a6; font-size: 10px; }
-.awarded-score { display: flex; justify-content: space-between; align-items: center; margin-top: 28px; padding: 16px 0; border-top: 1px solid #e2e8f1; border-bottom: 1px solid #e2e8f1; color: #58677e; font-size: 12px; }
-.awarded-score strong { color: var(--ink); font-size: 19px; font-weight: 650; }.awarded-score small { color: #8290a3; font-size: 12px; font-weight: 500; }
 .result-footnote { color: #77859a; font-size: 11px; line-height: 1.65; margin: 14px 0 0; }
 .empty-result { margin: auto 0; padding: 20px 4px 30px; }
 .empty-rule { display: flex; align-items: center; gap: 6px; margin-bottom: 17px; }
@@ -88,8 +98,6 @@ button, input, textarea { font: inherit; }
   .workspace { grid-template-columns: 1fr; }
   .editor-column { padding: 23px 19px; }
   .result-column { min-height: 310px; border-left: 0; border-top: 1px solid var(--line); padding: 22px 20px 17px; }
-  .score-display { margin-top: 30px; }
-  .score-number { font-size: 56px; }
   .empty-result { margin: 27px 0; padding-bottom: 5px; }
   .page-footer { flex-direction: column; gap: 6px; padding-bottom: 24px; }
 }

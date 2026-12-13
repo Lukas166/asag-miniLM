@@ -1,0 +1,30 @@
+{
+  "minilm_lr_1e-05": {
+    "name": "minilm_lr_1e-05",
+    "family": "minilm",
+    "source": "sentence-transformers/all-MiniLM-L6-v2",
+    "learning_rate": 1e-05,
+    "model_dir": "/content/asag-miniLM/experiments/20261213_044215_949637_UTC/candidates/minilm_lr_1e-05/model"
+  },
+  "minilm_lr_2e-05": {
+    "name": "minilm_lr_2e-05",
+    "family": "minilm",
+    "source": "sentence-transformers/all-MiniLM-L6-v2",
+    "learning_rate": 2e-05,
+    "model_dir": "/content/asag-miniLM/experiments/20261213_044215_949637_UTC/candidates/minilm_lr_2e-05/model"
+  },
+  "deberta_lr_1e-05": {
+    "name": "deberta_lr_1e-05",
+    "family": "deberta",
+    "source": "cross-encoder/nli-deberta-v3-small",
+    "learning_rate": 1e-05,
+    "model_dir": "/content/asag-miniLM/experiments/20261213_044215_949637_UTC/candidates/deberta_lr_1e-05/model"
+  },
+  "deberta_lr_2e-05": {
+    "name": "deberta_lr_2e-05",
+    "family": "deberta",
+    "source": "cross-encoder/nli-deberta-v3-small",
+    "learning_rate": 2e-05,
+    "model_dir": "/content/asag-miniLM/experiments/20261213_044215_949637_UTC/candidates/deberta_lr_2e-05/model"
+  }
+}

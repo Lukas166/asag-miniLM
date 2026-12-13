@@ -1,0 +1,19 @@
+{
+  "subsets": [
+    {
+      "subset": "open_ended",
+      "source_rows": 2273,
+      "exact_duplicates_removed": 65,
+      "empty_rows_removed": 0,
+      "remaining_rows": 2208
+    },
+    {
+      "subset": "close_ended",
+      "source_rows": 169,
+      "exact_duplicates_removed": 28,
+      "empty_rows_removed": 0,
+      "remaining_rows": 141
+    }
+  ],
+  "conflicting_answer_groups_retained": 3
+}
