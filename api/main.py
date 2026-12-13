@@ -3,7 +3,8 @@ FastAPI application for Automatic Short Answer Grading.
 
 MiniLM V2 uses embeddings, cosine similarity, and its saved calibration curve.
 DeBERTa V4 uses the exported question-aware regression scorer. The comparison
-endpoint returns independent predictions on the same grading scale.
+endpoint returns independent predictions on the same grading scale, and the
+explain endpoint returns what the web app needs to show why MiniLM gave its score.
 """
 
 from __future__ import annotations
@@ -45,6 +46,7 @@ DEBERTA_BUNDLE_DIR  = os.getenv(
 DEBERTA_DEVICE      = os.getenv("DEBERTA_DEVICE", "cpu")
 ROUND_STEP          = float(os.getenv("ROUND_STEP", "0.5"))
 MIN_SCORE_THRESHOLD = float(os.getenv("MIN_SCORE_THRESHOLD", "0.0"))
+MAX_EXPLAIN_WORDS   = 120  # word effects need one MiniLM pass per word
 
 # ---------------------------------------------------------------------------
 # Text cleaning
@@ -75,6 +77,17 @@ def _apply_calibration(sim: float) -> float:
     if _calibration is None:
         return sim
     return float(np.interp(sim, _calibration["x"], _calibration["y"]))
+
+# Instructor scores of test answers by similarity, from evaluation/export_reference_scores.py.
+_reference_scores: dict | None = None
+
+def _load_reference_scores(model_dir: str) -> None:
+    global _reference_scores
+    _reference_scores = None
+    path = Path(model_dir) / "reference_scores.json"
+    if path.exists():
+        with path.open() as f:
+            _reference_scores = json.load(f)
 
 # ---------------------------------------------------------------------------
 # Model — loaded once at startup
@@ -142,12 +155,49 @@ def _score(reference: str, student: str, max_score: float) -> tuple[float, float
     return similarity, score
 
 # ---------------------------------------------------------------------------
+# Explanation (MiniLM)
+# ---------------------------------------------------------------------------
+
+def _calibration_curve(max_score: float) -> tuple[list[float], list[float]]:
+    """Calibrated score at each calibration point in [0, 1], on the request's scale."""
+    knots = [] if _calibration is None else [x for x in _calibration["x"] if 0 < x < 1]
+    similarity = sorted({0.0, 1.0, *knots})
+    return similarity, [_apply_calibration(s) * max_score for s in similarity]
+
+
+def _typical_scores(max_score: float) -> ScoreBand | None:
+    """Middle 50% of instructor scores for test answers of similar similarity."""
+    if _reference_scores is None:
+        return None
+    return ScoreBand(
+        similarity=_reference_scores["similarity"],
+        low=[value * max_score for value in _reference_scores["low"]],
+        high=[value * max_score for value in _reference_scores["high"]],
+        neighbors=_reference_scores["neighbors"],
+    )
+
+
+def _word_effects(reference: str, student: str) -> list[WordEffect]:
+    """Similarity lost when each word of the student answer is left out.
+
+    A positive effect means the word raises the similarity to the reference answer.
+    """
+    words = clean_text(student).split()
+    if not 2 <= len(words) <= MAX_EXPLAIN_WORDS:
+        return []
+    without_word = [" ".join(words[:i] + words[i + 1:]) for i in range(len(words))]
+    embs = _encode([clean_text(reference), " ".join(words), *without_word])
+    reference_emb, answer_emb, without_embs = embs[0], embs[1], embs[2:]
+    effects = float(answer_emb @ reference_emb) - without_embs @ reference_emb
+    return [WordEffect(word=word, effect=round(float(effect), 4)) for word, effect in zip(words, effects)]
+
+# ---------------------------------------------------------------------------
 # Lifespan
 # ---------------------------------------------------------------------------
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    global _tokenizer, _model, _deberta_scorer, _calibration
+    global _tokenizer, _model, _deberta_scorer, _calibration, _reference_scores
     model_path = Path(MODEL_DIR).expanduser()
     if not model_path.is_absolute():
         model_path = (Path.cwd() / model_path).resolve()
@@ -165,10 +215,11 @@ async def lifespan(app: FastAPI):
         _model = BertModel.from_pretrained(str(model_path), local_files_only=True)
         _model.eval()
         _load_calibration(str(model_path))
+        _load_reference_scores(str(model_path))
         _deberta_scorer = _load_deberta_scorer(bundle_path)
         yield
     finally:
-        _tokenizer = _model = _deberta_scorer = _calibration = None
+        _tokenizer = _model = _deberta_scorer = _calibration = _reference_scores = None
 
 # ---------------------------------------------------------------------------
 # App
@@ -230,6 +281,29 @@ class CompareResponse(BaseModel):
     minilm: GradeResponse
     deberta: DebertaResponse
 
+
+class Curve(BaseModel):
+    similarity: list[float]
+    score:      list[float]
+
+
+class ScoreBand(BaseModel):
+    similarity: list[float]
+    low:        list[float]
+    high:       list[float]
+    neighbors:  int
+
+
+class WordEffect(BaseModel):
+    word:   str
+    effect: float
+
+
+class ExplainResponse(BaseModel):
+    calibration:    Curve
+    typical_scores: ScoreBand | None
+    word_effects:   list[WordEffect]
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -265,4 +339,14 @@ def compare(req: CompareRequest) -> CompareResponse:
         max_score=req.max_score,
         minilm=GradeResponse(similarity=similarity, final_score=minilm_score),
         deberta=DebertaResponse(final_score=deberta_score),
+    )
+
+
+@app.post("/explain", response_model=ExplainResponse)
+def explain(req: GradeRequest) -> ExplainResponse:
+    similarity, score = _calibration_curve(req.max_score)
+    return ExplainResponse(
+        calibration=Curve(similarity=similarity, score=score),
+        typical_scores=_typical_scores(req.max_score),
+        word_effects=_word_effects(req.reference_answer, req.student_answer),
     )

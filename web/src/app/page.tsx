@@ -13,6 +13,8 @@ import {
   ThemeProvider,
   createTheme,
 } from "@mui/material";
+import { WhyThisScore, isExplanation, type Explanation } from "@/components/score-explanation";
+import { agreementText, modelsDisagree } from "@/components/score-scale";
 
 const theme = createTheme({
   palette: {
@@ -30,11 +32,11 @@ const theme = createTheme({
 });
 
 const example = {
-  question: "What is photosynthesis?",
+  question: "What is the difference between a stack and a queue?",
   reference:
-    "Photosynthesis is the process by which green plants use sunlight to convert water and carbon dioxide into glucose and oxygen.",
+    "A stack removes the most recently added element first (last in, first out), while a queue removes the element that was added earliest (first in, first out).",
   student:
-    "Plants use energy from the sun to turn water and carbon dioxide into sugar, releasing oxygen as a by-product.",
+    "In a stack, the last item pushed is the first one popped. A queue serves items in the order they arrive.",
 };
 
 type ComparisonResult = {
@@ -44,6 +46,32 @@ type ComparisonResult = {
 };
 const apiUrl = process.env.NEXT_PUBLIC_ASAG_API_URL ?? "http://localhost:8000";
 const scoreFormatter = new Intl.NumberFormat("en", { maximumFractionDigits: 2 });
+// In testing, MiniLM over-graded answers with a human score of 3/5 or lower by about one point.
+const LOW_SCORE_SHARE = 0.6;
+
+async function postJson(path: string, body: object) {
+  const response = await fetch(`${apiUrl}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    signal: AbortSignal.timeout(60000),
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) {
+    const detail: unknown = data?.detail;
+    const message = typeof detail === "string"
+      ? detail
+      : Array.isArray(detail)
+        ? detail.map((issue) => (
+          typeof issue === "object" && issue !== null && "msg" in issue
+            ? String(issue.msg)
+            : "Invalid input."
+        )).join(" ")
+        : "The answer could not be graded.";
+    throw new Error(message);
+  }
+  return data;
+}
 
 export default function Home() {
   const [question, setQuestion] = useState("");
@@ -51,6 +79,7 @@ export default function Home() {
   const [student, setStudent] = useState("");
   const [maxScore, setMaxScore] = useState(5);
   const [result, setResult] = useState<ComparisonResult | null>(null);
+  const [explanation, setExplanation] = useState<Explanation | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [apiAvailable, setApiAvailable] = useState<boolean | null>(null);
@@ -67,33 +96,15 @@ export default function Home() {
   async function gradeAnswer() {
     setError("");
     setResult(null);
+    setExplanation(null);
     setLoading(true);
+    const answers = { reference_answer: reference.trim(), student_answer: student.trim(), max_score: maxScore };
     try {
-      const response = await fetch(`${apiUrl}/compare`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(60000),
-        body: JSON.stringify({
-          question: question.trim(),
-          reference_answer: reference.trim(),
-          student_answer: student.trim(),
-          max_score: maxScore,
-        }),
-      });
-      const data = await response.json().catch(() => null);
-      if (!response.ok) {
-        const detail: unknown = data?.detail;
-        const message = typeof detail === "string"
-          ? detail
-          : Array.isArray(detail)
-            ? detail.map((issue) => (
-              typeof issue === "object" && issue !== null && "msg" in issue
-                ? String(issue.msg)
-                : "Invalid input."
-            )).join(" ")
-            : "The answer could not be graded.";
-        throw new Error(message);
-      }
+      // The explanation is optional: grading still works if it fails.
+      const [data, explanationData] = await Promise.all([
+        postJson("/compare", { question: question.trim(), ...answers }),
+        postJson("/explain", answers).catch(() => null),
+      ]);
       if (
         typeof data?.minilm?.final_score !== "number"
         || typeof data?.minilm?.similarity !== "number"
@@ -103,6 +114,7 @@ export default function Home() {
         throw new Error("The API returned an incomplete comparison. Restart the updated backend.");
       }
       setResult(data as ComparisonResult);
+      setExplanation(isExplanation(explanationData) ? explanationData : null);
       setApiAvailable(true);
     } catch (caught) {
       setError(
@@ -119,7 +131,10 @@ export default function Home() {
     }
   }
 
-  const similarityPercent = result ? Math.round(result.minilm.similarity * 100) : 0;
+  const similarity = result ? Math.round(result.minilm.similarity * 100) / 100 : 0;
+  const lowScore = result !== null && result.minilm.final_score <= LOW_SCORE_SHARE * result.max_score;
+  const disagree = result !== null
+    && modelsDisagree(result.minilm.final_score, result.deberta.final_score, result.max_score);
 
   return (
     <ThemeProvider theme={theme}>
@@ -135,20 +150,20 @@ export default function Home() {
         <section className="intro" id="top">
           <div>
             <p className="eyebrow"><span className={`status-dot ${apiAvailable === false ? "offline" : ""}`} /> {apiAvailable === null ? "Checking API connection" : apiAvailable ? "API ready" : "API unavailable"}</p>
-            <h1>Two perspectives.<br className="desktop-break" /> One student answer.</h1>
-            <p className="intro-copy">Enter a question, reference answer, and student response to compare two model predictions on the same grading scale.</p>
+            <h1>One student answer.<br className="desktop-break" /> One calibrated score.</h1>
+            <p className="intro-copy">Enter a question, reference answer, and student response. A fine-tuned MiniLM grades the answer, and a DeBERTa-v3 baseline gives a second estimate on the same scale.</p>
           </div>
           <div className="model-note">
-            <span className="model-note-label">Assessment models</span>
-            <strong>MiniLM v2 · DeBERTa v4</strong>
-            <span>Two independent predictions</span>
+            <span className="model-note-label">Assessment model</span>
+            <strong>Fine-tuned MiniLM</strong>
+            <span>Compared with a DeBERTa-v3 baseline</span>
           </div>
         </section>
 
-        <section className="workspace" aria-label="Short answer grading comparison">
+        <section className="workspace" aria-label="Short answer grading">
           <div className="editor-column">
             <div className="section-heading">
-              <div><h2>Compare answers</h2><p>Use English text, matching the models&apos; training data.</p></div>
+              <div><h2>Grade an answer</h2><p>Use English text, matching the models&apos; training data.</p></div>
               <Button className="example-button" disabled={loading} onClick={() => { setQuestion(example.question); setReference(example.reference); setStudent(example.student); setResult(null); setError(""); }}>
                 Load example
               </Button>
@@ -163,7 +178,7 @@ export default function Home() {
               value={question}
               onChange={(event) => { setQuestion(event.target.value); setResult(null); setError(""); }}
               slotProps={{ htmlInput: { maxLength: 2000, "aria-label": "Question" } }}
-              helperText={`${question.length} / 2000 characters`}
+              helperText={`Used by the DeBERTa-v3 baseline only · ${question.length} / 2000 characters`}
             />
             <TextField
               className="answer-field"
@@ -202,7 +217,7 @@ export default function Home() {
                 disabled={loading || !question.trim() || !reference.trim() || !student.trim()}
                 onClick={gradeAnswer}
               >
-                {loading ? <><CircularProgress size={17} color="inherit" /> <span>Comparing…</span></> : "Compare answers"}
+                {loading ? <><CircularProgress size={17} color="inherit" /> <span>Grading…</span></> : "Grade answer"}
               </Button>
             </div>
           </div>
@@ -210,7 +225,7 @@ export default function Home() {
           <aside className="result-column" aria-live="polite">
             <div className="result-heading">
               <span className="result-icon" aria-hidden="true"><span /></span>
-              <div><h2>Model comparison</h2><p>{loading ? "Assessing with both models" : result ? "Two independent results" : "Both results will appear here"}</p></div>
+              <div><h2>Grading result</h2><p>{loading ? "Scoring the answer" : result ? "MiniLM score with a DeBERTa-v3 baseline" : "The result will appear here"}</p></div>
             </div>
 
             {error ? (
@@ -218,15 +233,15 @@ export default function Home() {
             ) : loading ? (
               <div className="loading-result" role="status">
                 <CircularProgress size={26} />
-                <p>Assessing the same response with MiniLM and DeBERTa…</p>
+                <p>Scoring the response with MiniLM and the DeBERTa-v3 baseline…</p>
               </div>
             ) : result ? (
               <>
                 <div className="model-results">
-                  <section className="model-result" aria-labelledby="minilm-result-title">
+                  <section className="model-result primary-result" aria-labelledby="minilm-result-title">
                     <div className="model-result-heading">
-                      <h3 id="minilm-result-title">MiniLM v2</h3>
-                      <span>Semantic matching</span>
+                      <h3 id="minilm-result-title">Fine-tuned MiniLM</h3>
+                      <span>Main model</span>
                     </div>
                     <span className="result-label">Predicted score</span>
                     <div className="model-score">
@@ -234,17 +249,20 @@ export default function Home() {
                       <span>/ {result.max_score}</span>
                     </div>
                     <dl className="similarity-summary">
-                      <dt>Raw similarity</dt><dd>{similarityPercent}%</dd>
+                      <dt>Cosine similarity</dt><dd>{similarity.toFixed(2)}</dd>
                     </dl>
-                    <div className="meter-track" role="progressbar" aria-label="MiniLM raw cosine similarity" aria-valuenow={similarityPercent} aria-valuemin={0} aria-valuemax={100}>
-                      <div className="meter-fill" style={{ width: `${similarityPercent}%` }} />
+                    <div className="meter-track" role="progressbar" aria-label="MiniLM cosine similarity" aria-valuenow={similarity} aria-valuemin={0} aria-valuemax={1}>
+                      <div className="meter-fill" style={{ width: `${similarity * 100}%` }} />
                     </div>
-                    <p className="model-result-note">Similarity is a separate signal, not the percentage of marks earned.</p>
+                    <p className="model-result-note">Compares the student answer with the reference answer only. Isotonic calibration maps the similarity to the score.</p>
+                    {lowScore && (
+                      <p className="review-note">In testing, MiniLM over-graded weak answers by about one point. Review this answer manually.</p>
+                    )}
                   </section>
-                  <section className="model-result deberta-result" aria-labelledby="deberta-result-title">
+                  <section className="model-result baseline-result" aria-labelledby="deberta-result-title">
                     <div className="model-result-heading">
-                      <h3 id="deberta-result-title">DeBERTa v4</h3>
-                      <span>Question-aware</span>
+                      <h3 id="deberta-result-title">DeBERTa-v3</h3>
+                      <span>Baseline · question-aware</span>
                     </div>
                     <span className="result-label">Predicted score</span>
                     <div className="model-score">
@@ -252,14 +270,25 @@ export default function Home() {
                       <span>/ {result.max_score}</span>
                     </div>
                     <p className="model-result-note">Assesses the question, reference answer, and student response together.</p>
+                    {disagree && (
+                      <p className="review-note">
+                        {agreementText(result.minilm.final_score, result.deberta.final_score, result.max_score)}
+                      </p>
+                    )}
                   </section>
+                  <WhyThisScore
+                    explanation={explanation}
+                    similarity={result.minilm.similarity}
+                    minilmScore={result.minilm.final_score}
+                    debertaScore={result.deberta.final_score}
+                    maxScore={result.max_score}
+                  />
                 </div>
-                <p className="result-footnote">The scores are independent estimates. Review them alongside the answer and grading criteria.</p>
               </>
             ) : (
               <div className="empty-result">
                 <div className="empty-rule"><span /><span /><span /></div>
-                <p>Enter the question and both answers, then compare the scores from MiniLM v2 and DeBERTa v4.</p>
+                <p>Enter the question and both answers to get the MiniLM score and the DeBERTa-v3 baseline.</p>
               </div>
             )}
 

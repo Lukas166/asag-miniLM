@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ASAG | Model comparison",
-  description: "Compare short-answer grading predictions from MiniLM and DeBERTa.",
+  title: "ASAG | Short answer grading",
+  description: "Grade short answers with a fine-tuned, calibrated MiniLM and a DeBERTa-v3 baseline.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
